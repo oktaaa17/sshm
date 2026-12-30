@@ -18,6 +18,7 @@ type forwardModal struct {
 	adding    bool
 	typeIdx   int // 0=local, 1=remote, 2=dynamic
 	specInput string
+	specPos   int
 	errMsg    string
 }
 
@@ -49,18 +50,14 @@ func (m model) updateForwards(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "esc":
 			m.fwdModal.adding = false
 			m.fwdModal.specInput = ""
+			m.fwdModal.specPos = 0
 			m.fwdModal.errMsg = ""
 		case "ctrl+c":
 			return m, tea.Quit
-		case "tab", "right":
+		case "tab":
 			m.fwdModal.typeIdx = (m.fwdModal.typeIdx + 1) % len(forwardTypes)
-		case "shift+tab", "left":
+		case "shift+tab":
 			m.fwdModal.typeIdx = (m.fwdModal.typeIdx - 1 + len(forwardTypes)) % len(forwardTypes)
-		case "backspace":
-			if len(m.fwdModal.specInput) > 0 {
-				r := []rune(m.fwdModal.specInput)
-				m.fwdModal.specInput = string(r[:len(r)-1])
-			}
 		case "enter":
 			spec := strings.TrimSpace(m.fwdModal.specInput)
 			if spec == "" {
@@ -87,13 +84,12 @@ func (m model) updateForwards(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.fwdModal.selected = len(m.fwdModal.forwards) - 1
 			m.fwdModal.adding = false
 			m.fwdModal.specInput = ""
+			m.fwdModal.specPos = 0
 			m.fwdModal.errMsg = ""
 			m.rebuildRows()
 			m.status = fmt.Sprintf("Added %s forward on %s", ft, m.fwdModal.hostAlias)
 		default:
-			if txt := extractPrintableRunes(msg); txt != "" {
-				m.fwdModal.specInput += txt
-			}
+			applyLineInputEdit(msg, &m.fwdModal.specInput, &m.fwdModal.specPos)
 		}
 		return m, nil
 	}

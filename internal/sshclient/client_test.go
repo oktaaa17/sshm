@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1" // #nosec G505 -- matches OpenSSH hashed known_hosts format in test
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -296,4 +300,104 @@ func TestProxyJumpAndKnownHostsMismatch(t *testing.T) {
 	if err := cb(target.addr, remoteAddr, target.hostKey.PublicKey()); err == nil || !strings.Contains(err.Error(), "HAS CHANGED") {
 		t.Fatalf("expected MITM key change warning, got: %v", err)
 	}
+}
+
+func TestKeyboardInteractiveMFA(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("gen key: %v", err)
+	}
+	signer, _ := ssh.NewSignerFromKey(priv)
+	srvCfg := &ssh.ServerConfig{
+		KeyboardInteractiveCallback: func(c ssh.ConnMetadata, client ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			answers, err := client(c.User(), "2FA required", []string{"Password: ", "Verification code (OTP): "}, []bool{false, true})
+			if err != nil {
+				return nil, err
+			}
+			if len(answers) != 2 || answers[0] != "saved-pw" || answers[1] != "123456" {
+				return nil, fmt.Errorf("unexpected MFA answers: %v", answers)
+			}
+			return &ssh.Permissions{}, nil
+		},
+	}
+	srvCfg.AddHostKey(signer)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _, _, _ = ssh.NewServerConn(conn, srvCfg)
+	}()
+
+	otpPrompts := 0
+	method := keyboardInteractiveAuth([]byte("saved-pw"), func(prompt string) ([]byte, error) {
+		otpPrompts++
+		return []byte("123456"), nil
+	})
+	cc, err := ssh.Dial("tcp", ln.Addr().String(), &ssh.ClientConfig{
+		User:            "ops",
+		Auth:            []ssh.AuthMethod{method},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // #nosec G106 -- loopback unit test server
+	})
+	if err != nil {
+		t.Fatalf("MFA dial failed: %v", err)
+	}
+	_ = cc.Close()
+	if otpPrompts != 1 {
+		t.Fatalf("expected exactly 1 OTP prompt, got %d", otpPrompts)
+	}
+}
+
+func TestHashedKnownHostsRemovalAndMergeConflict(t *testing.T) {
+	_, priv1, _ := ed25519.GenerateKey(rand.Reader)
+	_, priv2, _ := ed25519.GenerateKey(rand.Reader)
+	s1, _ := ssh.NewSignerFromKey(priv1)
+	s2, _ := ssh.NewSignerFromKey(priv2)
+	pub1 := s1.PublicKey()
+	pub2 := s2.PublicKey()
+
+	khPath := filepath.Join(t.TempDir(), "known_hosts")
+	// Add a plain entry first and merge a matching key (idempotent skip) and conflicting key (MITM error).
+	if err := appendKnownHost(khPath, "10.0.1.9:22", pub1); err != nil {
+		t.Fatalf("appendKnownHost: %v", err)
+	}
+	added, skipped, _, err := MergeKnownHosts(khPath, []KnownHostEntry{
+		{Host: "10.0.1.9", Port: 22, Line: "10.0.1.9 " + string(ssh.MarshalAuthorizedKey(pub1))},
+	}, false, false)
+	if err != nil || added != 0 || skipped != 1 {
+		t.Fatalf("expected idempotent skip, got added=%d skipped=%d err=%v", added, skipped, err)
+	}
+	if _, _, _, err := MergeKnownHosts(khPath, []KnownHostEntry{
+		{Host: "10.0.1.9", Port: 22, Line: "10.0.1.9 " + string(ssh.MarshalAuthorizedKey(pub2))},
+	}, false, false); err == nil || !strings.Contains(err.Error(), "MITM conflict") {
+		t.Fatalf("expected MITM conflict error, got %v", err)
+	}
+
+	// Test hashed |1|salt|hash removal (P-03).
+	salt := []byte("01234567890123456789")
+	if err := writeHashedKnownHost(khPath, "hashed.example.com", salt, pub1); err != nil {
+		t.Fatalf("writeHashedKnownHost: %v", err)
+	}
+	removed, err := RemoveHostKey(khPath, "hashed.example.com", 22)
+	if err != nil || removed != 1 {
+		t.Fatalf("expected 1 hashed entry removed, got %d (err=%v)", removed, err)
+	}
+}
+
+func writeHashedKnownHost(path, host string, salt []byte, key ssh.PublicKey) error {
+	mac := hmac.New(sha1.New, salt) // #nosec G401 -- OpenSSH hashed known_hosts format mandates HMAC-SHA1
+	_, _ = mac.Write([]byte(host))
+	line := fmt.Sprintf("|1|%s|%s %s",
+		base64.StdEncoding.EncodeToString(salt),
+		base64.StdEncoding.EncodeToString(mac.Sum(nil)),
+		strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))))
+	raw, _ := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- temp test file path
+	return config.WriteFileAtomic(path, []byte(string(raw)+line+"\n"), 0o600)
 }

@@ -16,6 +16,7 @@ This directory stores the Architecture Decision Records (ADRs) for **`sshm`**. C
 | [ADR-004](ADR-004-bubble-tea-split-pane-tui-and-async-probing.md) | Bubble Tea Split-Pane Agile TUI & Bounded Async TCP Probing | Accepted | 2026-11-26 |
 | [ADR-005](ADR-005-toml-config-group-inheritance-and-atomic-writes.md) | TOML Configuration, Group Default Inheritance & Mutex-Safe Atomic Persistence | Accepted | 2026-11-26 |
 | [ADR-006](ADR-006-independent-codebase-and-distribution.md) | Independent Codebase & Per-User Windows Inno Setup Distribution | Accepted | 2026-11-26 |
+| [ADR-007](ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md) | Passbolt-Style `SSHM2` Asymmetric Credential Bundles & Anti-MITM Pinning | Accepted | 2026-12-30 |
 
 ---
 

@@ -108,8 +108,29 @@ sshm cp prod-api:/var/log/app.log .\app.log
 sshm import --ssh-config
 sshm import --putty
 
-# Encrypted backup / restore (Argon2id + AES-256-GCM)
-sshm export backup.sshm.enc
+# Passbolt-style multi-device / team credential sharing (SSHM2, zero manual re-registration!)
+# 1. One-time setup on each device/user
+sshm identity init --label alice-laptop
+sshm identity export --out alice.sshm-pub.json
+
+# 2. Pin peer/device public key after verifying FULL SHA-256 fingerprint out-of-band (prevents MITM!)
+sshm trust add bob.sshm-pub.json --label bob --fingerprint "<64-hex-sha256>"
+sshm trust ls
+
+# 3. Export hosts, groups, passwords, key passphrases, safe settings & pinned known_hosts
+sshm export prod.sshm.bundle --to bob --to self --expires 72h
+# Optional: embed SSH private keys (opt-in; restored sandboxed to ~/.ssh/sshm-imported/)
+sshm export prod-with-keys.sshm.bundle --to bob --include-keys
+# Optional: cold offline backup protected by Argon2id passphrase (+ Ed25519 signature)
+sshm export recovery.sshm.bundle --passphrase
+
+# 4. Automated import on Bob's device (preview first with --dry-run)
+sshm import --bundle prod.sshm.bundle --dry-run
+sshm import --bundle prod.sshm.bundle
+sshm import --bundle prod.sshm.bundle --overwrite
+
+# Legacy SSHM1 backup / restore (backward compatible)
+sshm export backup.sshm.enc --legacy
 sshm import --backup backup.sshm.enc
 ```
 
@@ -117,17 +138,20 @@ sshm import --backup backup.sshm.enc
 
 ## 6. Configuration & Security
 
-- **Config Location:** `%APPDATA%\sshm\config.toml` and `%APPDATA%\sshm\hosts.toml` (protected with owner-only Windows NTFS DACLs; inspect paths via `sshm config path`).
+- **Config Location:** `%APPDATA%\sshm\config.toml`, `hosts.toml`, `identity.enc`, `trusted_keys.toml` (protected with owner-only Windows NTFS DACLs; inspect paths via `sshm config path`).
 - **Validated Settings:**
   ```powershell
   sshm config set credential_backend wincred          # wincred | dpapi | vault
   sshm config set save_password_by_default true       # true | false
   sshm config set theme minimal-dark                  # minimal-dark | minimal-light | mono
   sshm config set auto_probe_on_start true            # true | false
+  sshm config set return_to_tui_on_exit false         # true | false
+  sshm config set set_terminal_title true             # true | false
   sshm config set strict_host_key_checking ask        # ask | yes | no
   sshm config set keepalive_interval_sec 30           # >= 0
   ```
-- **Host Key Changed Warning:** Verify the server rebuild, then remove the old key with:
+- **Inspect / Remove `known_hosts` (supports hashed `|1|...` entries):**
   ```powershell
+  sshm hostkey ls
   sshm hostkey remove <alias>
   ```

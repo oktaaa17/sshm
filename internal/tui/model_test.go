@@ -200,3 +200,21 @@ func TestAgileTUIFeaturesWatermarkInspectorThemeProbesForwards(t *testing.T) {
 		t.Fatalf("expected saved forward on edge-01, got %+v", updated.Forwards)
 	}
 }
+
+func TestLineInputCursorEditAndPaste(t *testing.T) {
+	val := "helo wrld"
+	pos := 3
+	applyLineInputEdit(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}}, &val, &pos)
+	if val != "hello wrld" || pos != 4 {
+		t.Fatalf("insert failed: val=%q pos=%d", val, pos)
+	}
+	applyLineInputEdit(tea.KeyMsg{Type: tea.KeyEnd}, &val, &pos)
+	applyLineInputEdit(tea.KeyMsg{Type: tea.KeyCtrlW}, &val, &pos)
+	if val != "hello " || pos != 6 {
+		t.Fatalf("Ctrl+W failed: val=%q pos=%d", val, pos)
+	}
+	applyLineInputEdit(tea.KeyMsg{Type: tea.KeyCtrlU}, &val, &pos)
+	if val != "" || pos != 0 {
+		t.Fatalf("Ctrl+U failed: val=%q pos=%d", val, pos)
+	}
+}
