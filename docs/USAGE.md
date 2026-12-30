@@ -5,7 +5,7 @@
 ## 1. Installation & Terminal Setup
 
 ### Via Windows EXE Installer (Recommended)
-Run `sshm-setup-1.0.0-amd64.exe`. It installs per-user into `%LOCALAPPDATA%\Programs\Oktanetflow\sshm` (no admin UAC prompt needed) and registers `sshm` in your Windows User `PATH`. Reopen Windows Terminal or PowerShell after installing.
+Run `sshm-setup-1.1.0-amd64.exe`. It installs per-user into `%LOCALAPPDATA%\Programs\Oktanetflow\sshm` (no admin UAC prompt needed) and registers `sshm` in your Windows User `PATH`. Reopen Windows Terminal or PowerShell after installing.
 
 ### Optional PowerShell Tab Completion
 Add to your PowerShell `$PROFILE`:

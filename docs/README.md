@@ -19,9 +19,9 @@ Welcome to the official documentation hub for **`sshm`** — the pure-Go, zero-d
 | **Use Cases** | [USE_CASES.md](USE_CASES.md) | 6 real-world playbooks (Bastion `ProxyJump`, DB tunnels, `@group` parallel ops, PuTTY migration, portable vault) |
 | **Guidelines** | [GUIDELINES.md](GUIDELINES.md) | Credential backend matrix, naming conventions, security hygiene, team sharing, contributor rules |
 | **Architecture** | [ARCHITECTURE.md](ARCHITECTURE.md) | Package map, diagrams, and technical comparison vs `gu1llaum-3/sshm` |
-| **ADRs** | [decisions/README.md](decisions/README.md) | `ADR-001` through `ADR-006` explaining *why* core engineering choices were made |
+| **ADRs** | [decisions/README.md](decisions/README.md) | `ADR-001` through `ADR-007` explaining *why* core engineering choices were made |
 | **Windows Security** | [WINDOWS_PUBLISHER_GUIDE.md](WINDOWS_PUBLISHER_GUIDE.md) & [SECURITY.md](../SECURITY.md) | Authenticode / Microsoft Trusted Signing, SmartScreen, NTFS ACLs, WDSI submission |
-| **Living Specs** | [SPEC.md](../SPEC.md) & [SPEC_DOCUMENTATION.md](SPEC_DOCUMENTATION.md) | Product & documentation specifications |
+| **Living Specs** | [SPEC.md](../SPEC.md), [SPEC-1.5.md](../SPEC-1.5.md) & [SPEC_DOCUMENTATION.md](SPEC_DOCUMENTATION.md) | Baseline, `v1.1.0`/`v1.5.0` & documentation specifications |
 | **Agent Context** | [CLAUDE.md](../CLAUDE.md) | Concise commands, invariants, and gotchas for AI agents & contributors |
 
 ---

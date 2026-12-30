@@ -1,11 +1,11 @@
-<#
+﻿<#
 .SYNOPSIS
     Reproducible local release builder for sshm (Windows binary, Inno Setup EXE installer, SHA256SUMS).
     Copyright © 2026 Oktanetflow
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.0",
     [switch]$Sign,
     [switch]$SkipInstaller
 )

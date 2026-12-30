@@ -15,7 +15,8 @@ This guide walks through **six practical, end-to-end scenarios** showing how Win
 | [UC-3](#uc-3-secure-database-tunneling--internal-socks5-proxy) | Secure Database Tunneling & Internal SOCKS5 Proxy | Persistent TUI Forwards (`f`), `-L` Local Forward, `-R` Remote Forward, `-D` SOCKS5, IPv6 |
 | [UC-4](#uc-4-fleet-health-checks--sftp-artifact-deployment) | Fleet Health Checks & SFTP Artifact Deployment | Parallel `sshm exec @group --parallel`, Mutex-Safe Writes, Built-in SFTP `sshm cp` |
 | [UC-5](#uc-5-zero-friction-migration-from-putty--openssh-config) | Zero-Friction Migration from PuTTY & OpenSSH | `sshm import --putty`, `sshm import --ssh-config`, Windows Credential Manager |
-| [UC-6](#uc-6-portable-air-gapped-vault--workstation-recovery) | Portable / Air-Gapped Vault & Workstation Recovery | `--config-dir`, Argon2id + AES-256-GCM `vault`, Encrypted `.sshm.enc` Export/Import |
+| [UC-6](#uc-6-portable-air-gapped-vault--workstation-recovery) | Portable / Air-Gapped Vault & Workstation Recovery | `--config-dir`, Argon2id + AES-256-GCM `vault`, Encrypted `.sshm.bundle` / `.sshm.enc` |
+| [UC-7](#uc-7-passbolt-style-multi-device--team-onboarding-sshm2-anti-mitm) | Passbolt-Style Multi-Device & Team Onboarding (`SSHM2`) | `sshm identity`, `sshm trust` (out-of-band SHA-256 pin), `sshm export --to`, `sshm import --bundle` |
 
 ---
 
@@ -175,13 +176,51 @@ sshm stg-web -R 127.0.0.1:9000:127.0.0.1:3000
 ```
 When exiting, `VaultStore.Close()` zeroes the cached master passphrase in memory.
 
-### Scenario B: Encrypted Laptop-to-Laptop Migration
-1. **On the old workstation**, create an Argon2id + AES-256-GCM encrypted backup:
+### Scenario B: Encrypted Laptop-to-Laptop Migration (Cold Passphrase Backup)
+1. **On the old workstation**, create an Argon2id + AES-256-GCM encrypted `SSHM2` cold backup (use `--legacy` if you specifically need legacy `SSHM1` `.sshm.enc`):
    ```powershell
-   sshm export .\sshm-migration-2026.sshm.enc
+   sshm export .\sshm-migration-2026.sshm.bundle --passphrase
    ```
-2. **On the new Windows 11 workstation**, install `sshm-setup-1.0.0-amd64.exe` (zero UAC prompt) and restore:
+2. **On the new Windows 11 workstation**, install `sshm-setup-1.1.0-amd64.exe` (zero UAC prompt) and restore:
    ```powershell
-   sshm import --backup .\sshm-migration-2026.sshm.enc
+   sshm import --bundle .\sshm-migration-2026.sshm.bundle
    ```
-3. All groups, inherited defaults, hosts, tags, notes, port forwards, and saved credentials are restored straight into your new Windows Credential Manager store. Delete the temporary `.sshm.enc` file when finished.
+3. All groups, inherited defaults, hosts, tags, notes, port forwards, pinned `known_hosts`, and saved credentials are restored straight into your new Windows Credential Manager store. Delete the temporary `.sshm.bundle` file when finished.
+
+---
+
+## UC-7: Passbolt-Style Multi-Device & Team Onboarding (`SSHM2` Anti-MITM)
+
+**Persona:** Team Lead onboarding a new DevOps engineer (or syncing a second Windows/Linux laptop) without sharing static passphrases or exposing hosts to blind first-connect SSH TOFU.
+
+### Step-by-Step Workflow
+1. **Initialize per-device Ed25519 + X25519 identities** on both Alice's and Bob's machines:
+   ```powershell
+   # On Alice's laptop
+   sshm identity init --label alice-laptop
+   sshm identity export --out alice.sshm-pub.json
+
+   # On Bob's laptop
+   sshm identity init --label bob-laptop
+   sshm identity export --out bob.sshm-pub.json
+   ```
+2. **Pin each other's public identity card after verifying full 64-hex SHA-256 fingerprints out-of-band** (prevents key-substitution MITM):
+   ```powershell
+   # On Alice's laptop
+   sshm trust add bob.sshm-pub.json --label bob --fingerprint "<BOB_64_HEX_SHA256>"
+
+   # On Bob's laptop
+   sshm trust add alice.sshm-pub.json --label alice --fingerprint "<ALICE_64_HEX_SHA256>"
+   ```
+3. **Export a signed, multi-recipient `SSHM2` bundle with a 72-hour TTL:**
+   ```powershell
+   # On Alice's laptop (bundles hosts, groups, passwords, key passphrases, safe config & pinned known_hosts)
+   sshm export .\prod-onboarding.sshm.bundle --to bob --to self --expires 72h
+   ```
+4. **Preview and auto-import on Bob's machine with zero manual host re-registration:**
+   ```powershell
+   # Verifies Alice's Ed25519 signature BEFORE decrypting, checks expiry & replay guard
+   sshm import --bundle .\prod-onboarding.sshm.bundle --dry-run
+   sshm import --bundle .\prod-onboarding.sshm.bundle
+   ```
+5. Bob immediately connects via `sshm prod-api-01` — hosts, inherited group defaults, credentials (stored natively in Bob's Windows Credential Manager), and pinned `known_hosts` are all live in one batched atomic operation (see [ADR-007](decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md)).

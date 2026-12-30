@@ -83,7 +83,7 @@ Well-structured groups turn `sshm` into an instant operational dashboard and pre
 2. **Verify every release before running:**
    ```powershell
    # 1. Verify SHA-256 against SHA256SUMS.txt
-   Get-FileHash .\sshm-setup-1.0.0-amd64.exe -Algorithm SHA256
+   Get-FileHash .\sshm-setup-1.1.0-amd64.exe -Algorithm SHA256
 
    # 2. Verify Oktanetflow PE metadata
    (Get-Item .\sshm.exe).VersionInfo | Format-List CompanyName, ProductName, ProductVersion, LegalCopyright
@@ -99,21 +99,30 @@ Well-structured groups turn `sshm` into an instant operational dashboard and pre
 
 ---
 
-## 5. Backup, Migration & Team Sharing Guidelines
+## 5. Backup, Migration & Anti-MITM Team Sharing Guidelines
 
-- **Encrypted Full Backups (Workstation Recovery):**
+- **Passbolt-Style Multi-Device / Team Sharing (`SSHM2`, Recommended — see [ADR-007](decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md)):**
+  - Always verify the recipient's and sender's **full 64-hex SHA-256 fingerprint out-of-band** (voice call, verified chat, QR) before pinning with `sshm trust add`:
+    ```powershell
+    sshm trust add bob.sshm-pub.json --label bob --fingerprint "<64-hex-sha256>"
+    ```
+  - Use short TTLs (`--expires 24h` or `72h`) for team transfers and preview incoming bundles with `--dry-run` before committing:
+    ```powershell
+    sshm export .\prod-team.sshm.bundle --to bob --to self --expires 72h
+    sshm import --bundle .\prod-team.sshm.bundle --dry-run
+    sshm import --bundle .\prod-team.sshm.bundle
+    ```
+  - Keep `--include-keys` disabled unless explicitly migrating dedicated keys (imported keys are sandboxed to `~/.ssh/sshm-imported/` with owner-only ACLs).
+- **Cold Offline Encrypted Backups (Passphrase Mode):**
   ```powershell
-  sshm export .\oktanetflow-workstation.sshm.enc
+  sshm export .\oktanetflow-recovery.sshm.bundle --passphrase
   ```
-  Uses **Argon2id + AES-256-GCM** encryption. Store `.sshm.enc` in a secure password manager or private encrypted vault — **never commit `.sshm.enc` to Git** (blocked in `.gitignore`).
+  Uses **Argon2id + AES-256-GCM** (plus Ed25519 signature by default; `--legacy` retains `SSHM1` `.sshm.enc` compatibility). Store backup files in a secure vault — **never commit `*.sshm.bundle` or `*.sshm.enc` to Git** (blocked in `.gitignore`).
 - **Sharing Host Inventory with Teammates (No Personal Passwords):**
   ```powershell
-  sshm export .\team-inventory.sshm.enc --with-passwords=false
+  sshm export .\team-inventory.sshm.bundle --to bob --with-passwords=false
   ```
-  Teammates import the topology and group defaults into their own `sshm` instance without sharing personal credentials:
-  ```powershell
-  sshm import --backup .\team-inventory.sshm.enc
-  ```
+  Teammates import the topology, group defaults, and pinned `known_hosts` without sharing personal credentials.
 
 ---
 

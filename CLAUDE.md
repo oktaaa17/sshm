@@ -13,10 +13,10 @@ This file provides essential architectural context, commands, and non-negotiable
 `sshm` is a pure-Go (`CGO_ENABLED=0`), single-binary CLI & TUI SSH client engineered first for **Windows 10/11** (`amd64`/`arm64`) with cross-platform Linux/macOS support. It is an independent greenfield codebase (not a fork of `gu1llaum-3/sshm`).
 
 ### Authoritative References
-- **Product Spec:** [SPEC.md](SPEC.md)
+- **Product Specs:** [SPEC.md](SPEC.md) (baseline) & [SPEC-1.5.md](SPEC-1.5.md) (`v1.1.0` shipped + `v1.5.0` roadmap)
 - **Documentation Spec:** [docs/SPEC_DOCUMENTATION.md](docs/SPEC_DOCUMENTATION.md)
 - **Architecture & Package Map:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- **Architecture Decision Records (Read Before Changing Core Design):** [docs/decisions/README.md](docs/decisions/README.md)
+- **Architecture Decision Records (Read Before Changing Core Design):** [docs/decisions/README.md](docs/decisions/README.md) (`ADR-001`–`ADR-007`)
 - **Security Policy:** [SECURITY.md](SECURITY.md)
 - **Operational & Contribution Guidelines:** [docs/GUIDELINES.md](docs/GUIDELINES.md)
 
@@ -36,10 +36,10 @@ go generate ./cmd/sshm
 
 # Build reproducible Windows binary (CGO_ENABLED=0, NO UPX!)
 $env:CGO_ENABLED="0"
-go build -trimpath -ldflags "-s -w -X github.com/oktaaa17/sshm/internal/cli.Version=1.0.0" -o dist/sshm.exe ./cmd/sshm
+go build -trimpath -ldflags "-s -w -X github.com/oktaaa17/sshm/internal/cli.Version=1.1.0" -o dist/sshm.exe ./cmd/sshm
 
 # End-to-end local release build (binary + Inno Setup installer + SHA256SUMS)
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version 1.1.0
 
 # Regenerate TUI visual mockups (.png) and illustrated how-to demo videos (.gif + .webm)
 node docs/scripts/render-media.mjs
@@ -55,13 +55,13 @@ powershell -ExecutionPolicy Bypass -File docs/scripts/verify-docs.ps1
 | Path | Purpose |
 | :--- | :--- |
 | `cmd/sshm/` | Entrypoint, `versioninfo.json`, `sshm.exe.manifest` (`asInvoker`), `assets/sshm.ico` |
-| `internal/cli/` | Cobra subcommands (`connect`, `ls`, `add`, `edit`, `rm`, `group`, `exec`, `cp`, `import`, `export`, `hostkey`, `config`), IPv4/IPv6 target parser |
-| `internal/tui/` | Bubble Tea TUI (`model.go`, `inspector.go`, `forwards.go`, `styles.go`) with split-pane inspector, async TCP probes, 3 themes, Oktanetflow watermark |
-| `internal/config/` | Mutex-safe TOML config/hosts manager, group inheritance, unique-temp atomic persistence, Win32 NTFS owner-only DACLs (`acl_windows.go`) |
-| `internal/credstore/` | 3-tier `Store`: Windows Credential Manager (`wincred`), DPAPI (`dpapi`), Argon2id + AES-256-GCM Vault (`vault`) |
-| `internal/sshclient/` | Pure-Go SSHv2 dialer, cycle-checked `ProxyJump`, `known_hosts` TOFU/mismatch, SFTP `cp`, `-L`/`-R`/`-D` SOCKS5, bounded TCP probe |
-| `internal/termwin/` | Win32 VT100 raw console handling & 150ms live resize polling |
-| `internal/importer/` | `~/.ssh/config`, PuTTY Registry, and encrypted `.sshm.enc` backup/restore |
+| `internal/cli/` | Modular Cobra CLI (`root.go`, `cmd_hosts.go`, `cmd_ops.go`, `cmd_identity.go`, `cmd_interop.go`) for hosts, groups, `identity`, `trust`, `exec`, `cp`, `import`/`export`, `hostkey`, `config`, IPv4/IPv6 targets |
+| `internal/tui/` | Bubble Tea TUI (`model.go`, `inspector.go`, `forwards.go`, `input.go`, `styles.go`) with split-pane inspector, cursor-aware form inputs, async TCP probes, 3 themes, Oktanetflow watermark |
+| `internal/config/` | Mutex-safe TOML config/hosts manager, group inheritance, O(N) `UpsertHostsBatch` with `RefRemap`, unique-temp atomic persistence, Win32 NTFS owner-only DACLs (`acl_windows.go`, `RestrictPathToCurrentUser`) |
+| `internal/credstore/` | 3-tier `Store` (`Close()`, `BatchGetter`/`BatchSetter`) — WinCred, DPAPI, Argon2id + AES-256-GCM Vault — plus Passbolt-style Ed25519/X25519 `identity.go` & `SSHM2` `envelope.go` |
+| `internal/sshclient/` | Pure-Go SSHv2 dialer, MFA-safe `keyboard-interactive`, cycle-checked `ProxyJump`, `known_hosts` TOFU/merge/hashed removal, context-aware SFTP `cp`, `-L`/`-R`/`-D` SOCKS5, bounded TCP probe |
+| `internal/termwin/` | Win32 VT100 raw console handling, OSC 0 terminal title, & 150ms live resize polling |
+| `internal/importer/` | Recursive `~/.ssh/config`, PuTTY Registry, `SSHM2` signed/encrypted bundles + `replay.go` guard, and legacy `SSHM1` `.sshm.enc` backup/restore |
 | `packaging/windows/` | Inno Setup 6 per-user installer (`sshm.iss`) and Authenticode signing helper (`sign.ps1`) |
 | `docs/` | User manual, ADRs (`docs/decisions/`), guidelines, use cases, mockups, videos, and illustrations |
 

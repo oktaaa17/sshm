@@ -5,7 +5,8 @@
 > **Repository Target:** `https://github.com/oktaaa17/sshm` (Go module: `github.com/oktaaa17/sshm`)  
 > **Origin:** Independent pure-Go greenfield implementation (NOT a clone or fork of `github.com/gu1llaum-3/sshm`)  
 > **Target Platform:** Windows 10 / 11 (`amd64`, `arm64`) first-class, with cross-platform Linux / macOS support  
-> **Form Factor:** Single standalone zero-CGo binary (`sshm.exe`) + per-user Windows Inno Setup `.exe` installer
+> **Form Factor:** Single standalone zero-CGo binary (`sshm.exe`) + per-user Windows Inno Setup `.exe` installer  
+> **Current Release:** `v1.1.0` (see [SPEC-1.5.md](SPEC-1.5.md) and [ADR-007](docs/decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md) for `v1.1.0` zero-CVE Go `1.27.5`, Passbolt-style `SSHM2` export/import, batch performance, and `v1.5.0` roadmap details)
 
 ---
 
@@ -24,7 +25,7 @@ Deliver a production-ready, publisher-hardened, security-audited release of `ssh
 
 | Layer | Technology | Version / Notes |
 | :--- | :--- | :--- |
-| **Language** | Go (pure Go, `CGO_ENABLED=0`) | `go 1.26.0` (built with `go1.27.4`) |
+| **Language** | Go (pure Go, `CGO_ENABLED=0`) | `go 1.27.5` (zero stdlib CVEs) |
 | **SSHv2 / Crypto** | `golang.org/x/crypto` | `v0.59.0` (`ssh`, `knownhosts`, `argon2`, `AES-256-GCM`) |
 | **SFTP** | `github.com/pkg/sftp` | `v1.13.13` |
 | **Windows Agent Pipe** | `github.com/Microsoft/go-winio` | `v0.6.4` (`\\.\pipe\openssh-ssh-agent`) |
@@ -47,7 +48,7 @@ go generate ./cmd/sshm
 
 # 2. Build reproducible Windows binary (NO UPX packing!)
 $env:CGO_ENABLED="0"
-go build -trimpath -ldflags "-s -w -X github.com/oktaaa17/sshm/internal/cli.Version=1.0.0" -o dist/sshm.exe ./cmd/sshm
+go build -trimpath -ldflags "-s -w -X github.com/oktaaa17/sshm/internal/cli.Version=1.1.0" -o dist/sshm.exe ./cmd/sshm
 
 # 3. Run unit & integration tests with race detector and coverage
 go test -race -coverprofile=coverage.out ./...
@@ -59,10 +60,10 @@ govulncheck ./...
 gosec -exclude-generated ./...
 
 # 5. Build per-user Windows EXE Installer (Inno Setup)
-iscc /DMyAppVersion=1.0.0 packaging/windows/sshm.iss
+iscc /DMyAppVersion=1.1.0 packaging/windows/sshm.iss
 
 # 6. Generate SHA256 checksums for release artifacts
-Get-FileHash dist/sshm.exe, dist/sshm-setup-1.0.0-amd64.exe -Algorithm SHA256
+Get-FileHash dist/sshm.exe, dist/sshm-setup-1.1.0-amd64.exe -Algorithm SHA256
 ```
 
 ---
@@ -238,5 +239,5 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 2. `go vet ./...`, `govulncheck ./...`, and `gosec ./...` report zero unresolved high/critical issues.
 3. Launching `sshm.exe` displays the upgraded TUI with Split-Pane Host Inspector, async online/latency indicators, Tags/Notes/Forwards editing, Theme Switcher, Group Stats bar, and `Copyright © 2026 Oktanetflow` watermark.
 4. `(Get-Item dist\sshm.exe).VersionInfo` reports `CompanyName = "Oktanetflow"`, `LegalCopyright = "Copyright © 2026 Oktanetflow"`, `ProductName = "sshm"`, and embedded `asInvoker` manifest.
-5. Inno Setup script `packaging/windows/sshm.iss` compiles cleanly into `dist/sshm-setup-1.0.0-amd64.exe` (per-user install, no UAC prompt, User `PATH` registration, clean uninstall) and `SHA256SUMS.txt` is generated.
+5. Inno Setup script `packaging/windows/sshm.iss` compiles cleanly into `dist/sshm-setup-1.1.0-amd64.exe` (per-user install, no UAC prompt, User `PATH` registration, clean uninstall) and `SHA256SUMS.txt` is generated.
 6. Complete docs (`README.md`, `USAGE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`, `docs/ARCHITECTURE.md`, `docs/WINDOWS_PUBLISHER_GUIDE.md`) and `.github/workflows/{ci,release}.yml` are committed cleanly to Git and ready for (or pushed to) `oktaaa17/sshm`.

@@ -33,11 +33,11 @@ To display **Verified publisher: Oktanetflow** with zero SmartScreen warning for
 2. Add two encrypted **GitHub Repository Secrets** in `oktaaa17/sshm → Settings → Secrets and variables → Actions`:
    - `AUTHENTICODE_PFX_BASE64`: Base64-encoded `.pfx` certificate file
    - `AUTHENTICODE_PFX_PASSWORD`: Certificate export password
-3. Push a version tag (`git tag v1.0.0 && git push origin v1.0.0`) — `.github/workflows/release.yml` will automatically sign `sshm.exe`, `sshm-setup-1.0.0-amd64.exe`, and generate `SHA256SUMS.txt` with an RFC 3161 DigiCert timestamp!
+3. Push a version tag (`git tag v1.1.0 && git push origin v1.1.0`) — `.github/workflows/release.yml` will automatically sign `sshm.exe`, `sshm-setup-1.1.0-amd64.exe`, and generate `SHA256SUMS.txt` with an RFC 3161 DigiCert timestamp!
 
 ### Local Signing Command
 ```powershell
-.\packaging\windows\sign.ps1 -Files @("dist\sshm.exe", "dist\sshm-setup-1.0.0-amd64.exe") -PfxPath C:\certs\oktanetflow.pfx
+.\packaging\windows\sign.ps1 -Files @("dist\sshm.exe", "dist\sshm-setup-1.1.0-amd64.exe") -PfxPath C:\certs\oktanetflow.pfx
 ```
 
 ---
