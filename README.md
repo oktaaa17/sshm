@@ -37,7 +37,7 @@ Watch all 3 illustrated how-to videos (`.gif` + `.webm`) covering TUI navigation
   - Enforces **Windows owner-only NTFS DACLs** on `%APPDATA%\sshm\` and zeroes sensitive memory buffers immediately after use.
 - **Native Windows Terminal & Power Features:**
   - Direct Win32 VT100 console processing (`ENABLE_VIRTUAL_TERMINAL_PROCESSING`), raw input passthrough, live window resize tracking, and native Windows OpenSSH agent (`\\.\pipe\openssh-ssh-agent`).
-  - Built-in `ProxyJump` chaining, IPv4/IPv6 `-L/-R/-D` forwarding, SFTP file copy (`sshm cp`), parallel `@group` batch execution (`sshm exec @prod "uptime" --parallel`), `~/.ssh/config` & PuTTY Registry importers, encrypted `.sshm.enc` backups, and PowerShell tab completion.
+  - Built-in `ProxyJump` chaining, IPv4/IPv6 `-L/-R/-D` forwarding, SFTP file copy (`sshm cp`), parallel `@group` batch execution (`sshm exec @prod "uptime" --parallel`), `~/.ssh/config` & PuTTY Registry importers, **Passbolt-style `SSHM2` signed/encrypted multi-recipient credential bundles (`sshm identity` / `sshm trust` / `sshm export --to` / `sshm import --bundle`)**, legacy `.sshm.enc` backups, and PowerShell tab completion.
 - **Windows Security Friendly (No Need to Turn Off Defender):**
   - Embedded Win32 PE publisher metadata (`Oktanetflow`), `asInvoker` manifest (no UAC admin elevation), reproducible `-trimpath` builds, **no UPX packing**, SHA-256 checksums, GitHub Artifact Attestations, and ready-to-enable Authenticode / Microsoft Trusted Signing. See [SECURITY.md](SECURITY.md) & [docs/WINDOWS_PUBLISHER_GUIDE.md](docs/WINDOWS_PUBLISHER_GUIDE.md).
 
@@ -101,6 +101,14 @@ sshm exec @prod "uptime" --parallel
 # Copy files over SFTP
 sshm cp .\app.zip prod-api:/opt/app/
 
+# Passbolt-style encrypted credential sharing across users/devices (anti-MITM!)
+sshm identity init --label alice-laptop
+sshm identity export --out alice.sshm-pub.json
+sshm trust add bob.sshm-pub.json --label bob --fingerprint "<64-hex-sha256>"
+sshm export prod.sshm.bundle --to bob --to self --expires 72h
+sshm import --bundle prod.sshm.bundle --dry-run
+sshm import --bundle prod.sshm.bundle
+
 # Import existing hosts from OpenSSH config or PuTTY Registry
 sshm import --ssh-config
 sshm import --putty
@@ -122,7 +130,7 @@ sshm completion powershell | Out-String | Invoke-Expression
 | [docs/GUIDELINES.md](docs/GUIDELINES.md) | **Operational & Security Guidelines** — Backend matrix, naming, Defender trust & contributor standards |
 | [docs/USAGE.md](docs/USAGE.md) | **Complete User Guide** — Every TUI keybinding, CLI command & config setting |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | **Architecture & Tech Stack** — Package map, diagrams & comparison vs `gu1llaum-3/sshm` |
-| [docs/decisions/README.md](docs/decisions/README.md) | **Architecture Decision Records (ADRs)** — `ADR-001` through `ADR-006` explaining *why* |
+| [docs/decisions/README.md](docs/decisions/README.md) | **Architecture Decision Records (ADRs)** — `ADR-001` through `ADR-007` explaining *why* |
 | [docs/WINDOWS_PUBLISHER_GUIDE.md](docs/WINDOWS_PUBLISHER_GUIDE.md) | **Windows Publisher & SmartScreen Guide** — Authenticode, Trusted Signing & WDSI |
 | [SECURITY.md](SECURITY.md) | **Security Policy** — Threat model, verification & responsible disclosure |
 | [SPEC.md](SPEC.md) & [docs/SPEC_DOCUMENTATION.md](docs/SPEC_DOCUMENTATION.md) | **Living Specifications** — Product & documentation specs |

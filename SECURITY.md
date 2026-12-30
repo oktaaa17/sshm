@@ -9,7 +9,9 @@
 | Security Control | Implementation |
 | :--- | :--- |
 | **Zero Plaintext Passwords on Disk** | `hosts.toml` stores only `credential_ref` identifiers (`sshm:<id>`). Passwords and key passphrases live exclusively in Windows Credential Manager (`CredWriteW`/`CredReadW`), Windows DPAPI (`CryptProtectData`), or an `Argon2id` + `AES-256-GCM` encrypted vault (`vault.enc`). |
-| **Windows NTFS Owner-Only ACLs** | `%APPDATA%\sshm\` is hardened via `SetNamedSecurityInfo` (`PROTECTED_DACL_SECURITY_INFORMATION`) to restrict access strictly to the current Windows user SID and `NT AUTHORITY\SYSTEM`. |
+| **Windows NTFS Owner-Only ACLs** | `%APPDATA%\sshm\`, `identity.enc`, `trusted_keys.toml`, exported bundles, and imported private keys are hardened via `SetNamedSecurityInfo` (`PROTECTED_DACL_SECURITY_INFORMATION`) to restrict access strictly to the current Windows user SID and `NT AUTHORITY\SYSTEM`. |
+| **Passbolt-Style `SSHM2` Sharing (Anti-MITM)** | Cross-device/team bundles encrypt with random 256-bit DEKs wrapped per recipient via ephemeral **X25519 + HKDF-SHA256 + AES-256-GCM**, pad plaintext to 4 KiB buckets (no compression), bind sender/recipient fingerprints inside signed headers + wrap AAD + encrypted payloads, and verify **Ed25519** signatures against pinned `trusted_keys.toml` keys **before** decrypting. Enforces 32 MiB size caps, TTL expiry, and replay detection (`imported_bundles.json`). |
+| **Zero-CVE Go Baseline** | Targets `go 1.27.5` (fixing `GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`, `GO-2026-7052`) with `0` `govulncheck` findings and `0` `gosec` medium/high issues. |
 | **Memory Hygiene** | Password slices, DPAPI decrypted blobs (prior to `LocalFree`), exported JSON buffers, and cached vault passphrases (`VaultStore.Close`) are explicitly zeroed in memory. |
 | **MITM Host Key Verification** | Verifies server keys against OpenSSH-compatible `~/.ssh/known_hosts` with TOFU prompts and hard aborts on key mismatch. |
 | **Atomic Persistence** | Config, hosts, DPAPI store, vault, and `known_hosts` updates write to unique temporary files with `fsync` before atomic rename. |

@@ -9,8 +9,12 @@
 *.out
 *.test
 
-# Local encrypted backups & signing certs (NEVER commit)
+# Local encrypted backups, identity keys, trusted peers & signing certs (NEVER commit)
 *.sshm.enc
+*.sshm.bundle
+*.sshm-pub.json
+identity.enc
+imported_bundles.json
 *.pfx
 *.p12
 *.key

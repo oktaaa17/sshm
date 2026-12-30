@@ -61,6 +61,10 @@ func (s *WinCredStore) BackendName() string {
 	return "Windows Credential Manager"
 }
 
+func (s *WinCredStore) Close() error {
+	return nil
+}
+
 func (s *WinCredStore) Set(ref string, secret []byte) error {
 	targetPtr, err := windows.UTF16PtrFromString(ref)
 	if err != nil {
@@ -169,6 +173,10 @@ func (s *DPAPIStore) BackendName() string {
 	return "Windows DPAPI"
 }
 
+func (s *DPAPIStore) Close() error {
+	return nil
+}
+
 func dpapiEncrypt(plaintext []byte) ([]byte, error) {
 	if len(plaintext) > math.MaxUint32 {
 		return nil, errors.New("plaintext exceeds DPAPI maximum blob size")
@@ -257,6 +265,67 @@ func (s *DPAPIStore) Set(ref string, secret []byte) error {
 	}
 	m[ref] = base64.StdEncoding.EncodeToString(enc)
 	return s.saveMap(m)
+}
+
+// SetBatch encrypts all entries and persists dpapi_creds.json in a single atomic write.
+func (s *DPAPIStore) SetBatch(batch map[string][]byte) error {
+	if len(batch) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.loadMap()
+	if err != nil {
+		return err
+	}
+	for ref, secret := range batch {
+		if ref == "" {
+			continue
+		}
+		enc, err := dpapiEncrypt(secret)
+		if err != nil {
+			return err
+		}
+		m[ref] = base64.StdEncoding.EncodeToString(enc)
+	}
+	return s.saveMap(m)
+}
+
+// GetBatch decrypts all requested references from a single dpapi_creds.json read.
+func (s *DPAPIStore) GetBatch(refs []string) (map[string][]byte, error) {
+	out := make(map[string][]byte, len(refs))
+	if len(refs) == 0 {
+		return out, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.loadMap()
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		if ref == "" {
+			continue
+		}
+		encoded, ok := m[ref]
+		if !ok {
+			continue
+		}
+		enc, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			ZeroMap(out)
+			return nil, fmt.Errorf("decode DPAPI entry %s: %w", ref, err)
+		}
+		plain, err := dpapiDecrypt(enc)
+		if err != nil {
+			ZeroMap(out)
+			return nil, fmt.Errorf("decrypt DPAPI entry %s: %w", ref, err)
+		}
+		if len(plain) > 0 {
+			out[ref] = plain
+		}
+	}
+	return out, nil
 }
 
 func (s *DPAPIStore) Get(ref string) ([]byte, error) {

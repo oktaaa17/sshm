@@ -91,6 +91,7 @@ type hostForm struct {
 	jumpHost      string
 	tags          string
 	notes         string
+	cursors       map[int]int
 	errMsg        string
 }
 
@@ -104,6 +105,7 @@ type groupForm struct {
 	defaultPort    string
 	defaultKeyFile string
 	defaultJump    string
+	cursors        map[int]int
 	errMsg         string
 }
 
@@ -606,14 +608,15 @@ func (m model) updateAddEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	default:
 		ptr := m.activeHostFieldPtr()
 		if ptr != nil {
-			if k == "backspace" {
-				if len(*ptr) > 0 {
-					r := []rune(*ptr)
-					*ptr = string(r[:len(r)-1])
-				}
-			} else if txt := extractPrintableRunes(msg); txt != "" {
-				*ptr += txt
+			if m.form.cursors == nil {
+				m.form.cursors = map[int]int{}
 			}
+			pos, ok := m.form.cursors[m.form.focus]
+			if !ok {
+				pos = len([]rune(*ptr))
+			}
+			applyLineInputEdit(msg, ptr, &pos)
+			m.form.cursors[m.form.focus] = pos
 		}
 	}
 	return m, nil
@@ -831,14 +834,15 @@ func (m model) updateGroup(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		ptr = &m.gForm.defaultJump
 	}
 	if ptr != nil {
-		if k == "backspace" {
-			if len(*ptr) > 0 {
-				r := []rune(*ptr)
-				*ptr = string(r[:len(r)-1])
-			}
-		} else if txt := extractPrintableRunes(msg); txt != "" {
-			*ptr += txt
+		if m.gForm.cursors == nil {
+			m.gForm.cursors = map[int]int{}
 		}
+		pos, ok := m.gForm.cursors[m.gForm.focus]
+		if !ok {
+			pos = len([]rune(*ptr))
+		}
+		applyLineInputEdit(msg, ptr, &pos)
+		m.gForm.cursors[m.gForm.focus] = pos
 	}
 	return m, nil
 }

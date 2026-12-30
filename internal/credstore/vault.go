@@ -115,13 +115,14 @@ func (v *VaultStore) BackendName() string {
 }
 
 // Close zeroes any cached vault passphrase in memory.
-func (v *VaultStore) Close() {
+func (v *VaultStore) Close() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if len(v.cachedPass) > 0 {
 		ZeroBytes(v.cachedPass)
 		v.cachedPass = nil
 	}
+	return nil
 }
 
 func (v *VaultStore) getPassphrase() ([]byte, error) {
@@ -227,6 +228,49 @@ func (v *VaultStore) Set(ref string, secret []byte) error {
 	}
 	entries[ref] = string(secret)
 	return v.saveLocked(entries)
+}
+
+// SetBatch writes all entries using a single Argon2id decrypt + encrypt cycle and one atomic write.
+func (v *VaultStore) SetBatch(batch map[string][]byte) error {
+	if len(batch) == 0 {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	entries, err := v.loadLocked()
+	if err != nil {
+		return err
+	}
+	for ref, secret := range batch {
+		if ref == "" {
+			continue
+		}
+		entries[ref] = string(secret)
+	}
+	return v.saveLocked(entries)
+}
+
+// GetBatch reads multiple references using a single Argon2id decrypt cycle.
+func (v *VaultStore) GetBatch(refs []string) (map[string][]byte, error) {
+	out := make(map[string][]byte, len(refs))
+	if len(refs) == 0 {
+		return out, nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	entries, err := v.loadLocked()
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		if ref == "" {
+			continue
+		}
+		if val, ok := entries[ref]; ok && len(val) > 0 {
+			out[ref] = []byte(val)
+		}
+	}
+	return out, nil
 }
 
 func (v *VaultStore) Get(ref string) ([]byte, error) {

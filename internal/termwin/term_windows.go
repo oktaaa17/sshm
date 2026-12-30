@@ -111,3 +111,11 @@ func IsTerminal() bool {
 func ReadPassword() ([]byte, error) {
 	return term.ReadPassword(int(os.Stdin.Fd()))
 }
+
+// SetTitle updates the terminal window title via OSC 0 when attached to an interactive terminal (P-08).
+func SetTitle(title string) {
+	if !IsTerminal() {
+		return
+	}
+	_, _ = os.Stdout.WriteString("\x1b]0;" + title + "\x07")
+}

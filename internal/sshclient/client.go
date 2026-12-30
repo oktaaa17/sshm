@@ -170,7 +170,7 @@ func connectWithVisited(ctx context.Context, opts ConnectOptions, visited map[st
 	pwStr := string(pw)
 	pwMethods := []ssh.AuthMethod{
 		ssh.Password(pwStr),
-		keyboardInteractivePassword(pwStr),
+		keyboardInteractiveAuth(pw, opts.PromptSecret),
 	}
 
 	client, err := dialSSH(dialFn, addr, opts.Host.EffectiveUser, pwMethods, hkCallback, timeout)
@@ -287,7 +287,7 @@ func buildAuthMethods(opts ConnectOptions) ([]ssh.AuthMethod, []io.Closer, bool,
 		if err == nil && len(pw) > 0 {
 			secretsToZero = append(secretsToZero, pw)
 			pwStr := string(pw)
-			methods = append(methods, ssh.Password(pwStr), keyboardInteractivePassword(pwStr))
+			methods = append(methods, ssh.Password(pwStr), keyboardInteractiveAuth(pw, opts.PromptSecret))
 			usedSavedPW = true
 		}
 	}
@@ -339,11 +339,43 @@ func loadPrivateKey(keyPath string, opts ConnectOptions) (ssh.Signer, error) {
 	return signer, nil
 }
 
-func keyboardInteractivePassword(password string) ssh.AuthMethod {
+// keyboardInteractiveAuth supplies savedPW at most once for password-like prompts
+// and delegates MFA/OTP/TOTP/2FA challenges to the interactive prompt callback (P-02).
+func keyboardInteractiveAuth(savedPW []byte, prompt PromptFunc) ssh.AuthMethod {
+	usedSaved := false
 	return ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) ([]string, error) {
 		answers := make([]string, len(questions))
-		for i := range questions {
-			answers[i] = password
+		for i, q := range questions {
+			lower := strings.ToLower(q)
+			isPasswordPrompt := strings.Contains(lower, "password") &&
+				!strings.Contains(lower, "one-time") &&
+				!strings.Contains(lower, "otp") &&
+				!strings.Contains(lower, "totp") &&
+				!strings.Contains(lower, "verification code") &&
+				!strings.Contains(lower, "passcode")
+			if isPasswordPrompt && !usedSaved && len(savedPW) > 0 {
+				answers[i] = string(savedPW)
+				usedSaved = true
+				continue
+			}
+			if prompt == nil {
+				return nil, fmt.Errorf("interactive challenge %q requires terminal input", strings.TrimSpace(q))
+			}
+			label := strings.TrimSpace(q)
+			if label == "" {
+				label = "Verification input"
+			}
+			if !strings.HasSuffix(label, ":") {
+				label += ": "
+			} else {
+				label += " "
+			}
+			ans, err := prompt(label)
+			if err != nil {
+				return nil, err
+			}
+			answers[i] = string(ans)
+			credstore.ZeroBytes(ans)
 		}
 		return answers, nil
 	})

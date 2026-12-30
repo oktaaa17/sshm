@@ -62,6 +62,26 @@ type UIConfig struct {
 	ShowLastConnected       bool   `toml:"show_last_connected"`
 	CollapseGroupsByDefault bool   `toml:"collapse_groups_by_default"`
 	AutoProbeOnStart        bool   `toml:"auto_probe_on_start"`
+	ReturnToTUIOnExit       bool   `toml:"return_to_tui_on_exit"`
+	SetTerminalTitle        bool   `toml:"set_terminal_title"`
+}
+
+// PortableConfigSubset holds OS-independent settings safe to export/import across devices.
+// Local paths and credential backends (credential_backend, known_hosts_path) are excluded intentionally.
+type PortableConfigSubset struct {
+	DefaultGroup            string `json:"default_group,omitempty"`
+	SavePasswordByDefault   *bool  `json:"save_password_by_default,omitempty"`
+	StrictHostKeyChecking   string `json:"strict_host_key_checking,omitempty"`
+	ConnectTimeoutSec       int    `json:"connect_timeout_sec,omitempty"`
+	KeepaliveIntervalSec    int    `json:"keepalive_interval_sec,omitempty"`
+	KeepaliveCountMax       int    `json:"keepalive_count_max,omitempty"`
+	UseSSHAgent             *bool  `json:"use_ssh_agent,omitempty"`
+	Theme                   string `json:"theme,omitempty"`
+	ShowLastConnected       *bool  `json:"show_last_connected,omitempty"`
+	CollapseGroupsByDefault *bool  `json:"collapse_groups_by_default,omitempty"`
+	AutoProbeOnStart        *bool  `json:"auto_probe_on_start,omitempty"`
+	ReturnToTUIOnExit       *bool  `json:"return_to_tui_on_exit,omitempty"`
+	SetTerminalTitle        *bool  `json:"set_terminal_title,omitempty"`
 }
 
 // Group defines a logical group of hosts with optional inheritable defaults.
@@ -146,6 +166,8 @@ func DefaultAppConfig() AppConfig {
 			ShowLastConnected:       true,
 			CollapseGroupsByDefault: false,
 			AutoProbeOnStart:        true,
+			ReturnToTUIOnExit:       false,
+			SetTerminalTitle:        true,
 		},
 	}
 }
@@ -674,4 +696,362 @@ func (m *Manager) DeleteGroup(name string, deleteHosts bool) ([]Host, error) {
 	}
 	m.HostsFile.Hosts = kept
 	return removed, m.saveHostsLocked()
+}
+
+// BatchImportResult summarizes an atomic batch import into hosts.toml.
+type BatchImportResult struct {
+	Inserted int
+	Updated  int
+	Skipped  int
+	RefRemap map[string]string // old bundle credential/key ref -> destination credential/key ref
+	HostIDs  map[string]string // old bundle host ID -> destination host ID
+	Warnings []string
+}
+
+// SnapshotHosts returns a mutex-safe deep copy of AppConfig, Groups, and Hosts for export or rollback.
+func (m *Manager) SnapshotHosts() (AppConfig, HostsFile) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	cfgCopy := m.Config
+	groupsCopy := make(map[string]Group, len(m.HostsFile.Groups))
+	for k, v := range m.HostsFile.Groups {
+		groupsCopy[k] = v
+	}
+	hostsCopy := make([]Host, len(m.HostsFile.Hosts))
+	for i, h := range m.HostsFile.Hosts {
+		hc := h
+		if h.Tags != nil {
+			hc.Tags = append([]string(nil), h.Tags...)
+		}
+		if h.Forwards != nil {
+			hc.Forwards = append([]PortForward(nil), h.Forwards...)
+		}
+		if h.SavePassword != nil {
+			hc.SavePassword = BoolPtr(*h.SavePassword)
+		}
+		hostsCopy[i] = hc
+	}
+	return cfgCopy, HostsFile{Groups: groupsCopy, Hosts: hostsCopy}
+}
+
+// RestoreHosts replaces Groups and Hosts atomically (used for rollback on failed import).
+func (m *Manager) RestoreHosts(hf HostsFile) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if hf.Groups == nil {
+		hf.Groups = map[string]Group{}
+	}
+	m.HostsFile = hf
+	return m.saveHostsLocked()
+}
+
+// ExtractPortableConfig exports safe OS-independent configuration settings.
+func (m *Manager) ExtractPortableConfig() *PortableConfigSubset {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return &PortableConfigSubset{
+		DefaultGroup:            m.Config.General.DefaultGroup,
+		SavePasswordByDefault:   BoolPtr(m.Config.General.SavePasswordByDefault),
+		StrictHostKeyChecking:   m.Config.General.StrictHostKeyChecking,
+		ConnectTimeoutSec:       m.Config.SSH.ConnectTimeoutSec,
+		KeepaliveIntervalSec:    m.Config.SSH.KeepaliveIntervalSec,
+		KeepaliveCountMax:       m.Config.SSH.KeepaliveCountMax,
+		UseSSHAgent:             BoolPtr(m.Config.SSH.UseSSHAgent),
+		Theme:                   m.Config.UI.Theme,
+		ShowLastConnected:       BoolPtr(m.Config.UI.ShowLastConnected),
+		CollapseGroupsByDefault: BoolPtr(m.Config.UI.CollapseGroupsByDefault),
+		AutoProbeOnStart:        BoolPtr(m.Config.UI.AutoProbeOnStart),
+		ReturnToTUIOnExit:       BoolPtr(m.Config.UI.ReturnToTUIOnExit),
+		SetTerminalTitle:        BoolPtr(m.Config.UI.SetTerminalTitle),
+	}
+}
+
+// ApplyPortableConfig merges validated OS-independent settings without touching local backend/paths.
+// Downgrading strict_host_key_checking to "no" is rejected with a warning.
+func (m *Manager) ApplyPortableConfig(pc *PortableConfigSubset, persist bool) ([]string, error) {
+	if pc == nil {
+		return nil, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var warnings []string
+	if v := sanitizeField(pc.DefaultGroup); v != "" {
+		m.Config.General.DefaultGroup = v
+	}
+	if pc.SavePasswordByDefault != nil {
+		m.Config.General.SavePasswordByDefault = *pc.SavePasswordByDefault
+	}
+	if v := strings.ToLower(strings.TrimSpace(pc.StrictHostKeyChecking)); v != "" {
+		switch v {
+		case "ask", "yes":
+			m.Config.General.StrictHostKeyChecking = v
+		case "no":
+			warnings = append(warnings, "ignored strict_host_key_checking='no' from imported bundle to prevent host-key downgrade")
+		default:
+			warnings = append(warnings, fmt.Sprintf("ignored invalid strict_host_key_checking=%q from imported bundle", v))
+		}
+	}
+	if pc.ConnectTimeoutSec > 0 && pc.ConnectTimeoutSec <= 300 {
+		m.Config.SSH.ConnectTimeoutSec = pc.ConnectTimeoutSec
+	}
+	if pc.KeepaliveIntervalSec >= 0 && pc.KeepaliveIntervalSec <= 3600 {
+		m.Config.SSH.KeepaliveIntervalSec = pc.KeepaliveIntervalSec
+	}
+	if pc.KeepaliveCountMax > 0 && pc.KeepaliveCountMax <= 100 {
+		m.Config.SSH.KeepaliveCountMax = pc.KeepaliveCountMax
+	}
+	if pc.UseSSHAgent != nil {
+		m.Config.SSH.UseSSHAgent = *pc.UseSSHAgent
+	}
+	if v := strings.ToLower(strings.TrimSpace(pc.Theme)); v != "" {
+		switch v {
+		case "minimal-dark", "minimal-light", "mono":
+			m.Config.UI.Theme = v
+		default:
+			warnings = append(warnings, fmt.Sprintf("ignored unknown theme=%q from imported bundle", v))
+		}
+	}
+	if pc.ShowLastConnected != nil {
+		m.Config.UI.ShowLastConnected = *pc.ShowLastConnected
+	}
+	if pc.CollapseGroupsByDefault != nil {
+		m.Config.UI.CollapseGroupsByDefault = *pc.CollapseGroupsByDefault
+	}
+	if pc.AutoProbeOnStart != nil {
+		m.Config.UI.AutoProbeOnStart = *pc.AutoProbeOnStart
+	}
+	if pc.ReturnToTUIOnExit != nil {
+		m.Config.UI.ReturnToTUIOnExit = *pc.ReturnToTUIOnExit
+	}
+	if pc.SetTerminalTitle != nil {
+		m.Config.UI.SetTerminalTitle = *pc.SetTerminalTitle
+	}
+	if !persist {
+		return warnings, nil
+	}
+	return warnings, m.saveConfigLocked()
+}
+
+// ValidateHost checks imported or edited host fields for safety and well-formedness.
+func ValidateHost(h Host) error {
+	if sanitizeField(h.Alias) == "" {
+		return errors.New("host alias is required")
+	}
+	if sanitizeField(h.Hostname) == "" {
+		return errors.New("hostname is required")
+	}
+	if h.Port < 0 || h.Port > 65535 {
+		return fmt.Errorf("invalid port %d for host %q (must be 0..65535)", h.Port, h.Alias)
+	}
+	switch strings.ToLower(strings.TrimSpace(h.Auth)) {
+	case "", "password", "key", "agent", "auto":
+	default:
+		return fmt.Errorf("invalid auth mode %q for host %q", h.Auth, h.Alias)
+	}
+	for _, f := range h.Forwards {
+		switch strings.ToLower(strings.TrimSpace(f.Type)) {
+		case "local", "remote", "dynamic":
+		default:
+			return fmt.Errorf("invalid forward type %q on host %q", f.Type, h.Alias)
+		}
+		if strings.TrimSpace(f.Bind) == "" {
+			return fmt.Errorf("empty forward bind address on host %q", h.Alias)
+		}
+	}
+	return nil
+}
+
+// UpsertHostsBatch merges groups and hosts in O(N) time with a single atomic write/fsync,
+// returning explicit credential reference remaps so alias/ID collisions never orphan secrets.
+// When overwrite is false (merge mode), existing group definitions and host metadata are preserved
+// while still mapping bundle credential refs onto the existing destination host IDs.
+// When dryRun is true, computes the full result without mutating state or disk.
+func (m *Manager) UpsertHostsBatch(groups map[string]Group, hosts []Host, overwrite, dryRun bool) (BatchImportResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	res := BatchImportResult{
+		RefRemap: make(map[string]string, len(hosts)*2),
+		HostIDs:  make(map[string]string, len(hosts)),
+	}
+
+	// Work on copies so validation errors or dry-run never partially mutate state.
+	newGroups := make(map[string]Group, len(m.HostsFile.Groups)+len(groups))
+	for k, v := range m.HostsFile.Groups {
+		newGroups[k] = v
+	}
+	for gName, g := range groups {
+		gn := sanitizeField(gName)
+		if gn == "" {
+			continue
+		}
+		if g.DefaultPort < 0 || g.DefaultPort > 65535 {
+			return res, fmt.Errorf("invalid default_port %d in group %q", g.DefaultPort, gn)
+		}
+		g.Color = sanitizeField(g.Color)
+		g.DefaultUser = sanitizeField(g.DefaultUser)
+		g.DefaultIdentityFile = sanitizeField(g.DefaultIdentityFile)
+		g.DefaultJump = sanitizeField(g.DefaultJump)
+		if _, exists := newGroups[gn]; !exists || overwrite {
+			newGroups[gn] = g
+		}
+	}
+
+	newHosts := make([]Host, len(m.HostsFile.Hosts), len(m.HostsFile.Hosts)+len(hosts))
+	copy(newHosts, m.HostsFile.Hosts)
+
+	idIdx := make(map[string]int, len(newHosts)+len(hosts))
+	aliasIdx := make(map[string]int, len(newHosts)+len(hosts))
+	for i, existing := range newHosts {
+		if existing.ID != "" {
+			idIdx[existing.ID] = i
+		}
+		if existing.Alias != "" {
+			aliasIdx[strings.ToLower(existing.Alias)] = i
+		}
+	}
+
+	for _, raw := range hosts {
+		h := raw
+		h.Alias = sanitizeField(h.Alias)
+		h.Hostname = sanitizeField(h.Hostname)
+		h.User = sanitizeField(h.User)
+		h.Group = sanitizeField(h.Group)
+		h.JumpHost = sanitizeField(h.JumpHost)
+		h.IdentityFile = sanitizeField(h.IdentityFile)
+		h.Notes = sanitizeField(h.Notes)
+		h.Auth = strings.ToLower(sanitizeField(h.Auth))
+		if len(h.Tags) > 0 {
+			cleanTags := make([]string, 0, len(h.Tags))
+			for _, t := range h.Tags {
+				if ct := sanitizeField(t); ct != "" {
+					cleanTags = append(cleanTags, ct)
+				}
+			}
+			h.Tags = cleanTags
+		}
+		if err := ValidateHost(h); err != nil {
+			return res, err
+		}
+		if h.Group == "" {
+			h.Group = m.Config.General.DefaultGroup
+		}
+		if _, exists := newGroups[h.Group]; !exists {
+			newGroups[h.Group] = Group{}
+		}
+
+		origID := raw.ID
+		origCredRef := raw.CredentialRef
+		aliasKey := strings.ToLower(h.Alias)
+
+		matchIdx := -1
+		if idx, ok := aliasIdx[aliasKey]; ok {
+			matchIdx = idx
+		} else if h.ID != "" {
+			if idx, ok := idIdx[h.ID]; ok {
+				matchIdx = idx
+			}
+		}
+
+		if matchIdx >= 0 {
+			existing := newHosts[matchIdx]
+			destID := existing.ID
+			destCredRef := existing.CredentialRef
+			if destCredRef == "" {
+				destCredRef = "sshm:" + destID
+			}
+			if origID != "" {
+				res.HostIDs[origID] = destID
+				res.RefRemap["sshm:key:"+origID] = "sshm:key:" + destID
+			}
+			if origCredRef != "" {
+				res.RefRemap[origCredRef] = destCredRef
+			}
+			if origID != "" && origCredRef == "" {
+				res.RefRemap["sshm:"+origID] = destCredRef
+			}
+
+			if !overwrite && strings.EqualFold(existing.Alias, h.Alias) {
+				res.Skipped++
+				continue
+			}
+
+			// Overwrite: preserve destination ID, CredentialRef, and LastConnected if omitted.
+			h.ID = destID
+			h.CredentialRef = destCredRef
+			if h.LastConnected == "" {
+				h.LastConnected = existing.LastConnected
+			}
+			if h.Auth == "" {
+				if h.IdentityFile != "" {
+					h.Auth = "key"
+				} else {
+					h.Auth = existing.Auth
+				}
+			}
+			if h.SavePassword == nil {
+				h.SavePassword = existing.SavePassword
+				if h.SavePassword == nil {
+					h.SavePassword = BoolPtr(m.Config.General.SavePasswordByDefault)
+				}
+			}
+			if oldAliasKey := strings.ToLower(existing.Alias); oldAliasKey != aliasKey {
+				delete(aliasIdx, oldAliasKey)
+			}
+			newHosts[matchIdx] = h
+			aliasIdx[aliasKey] = matchIdx
+			idIdx[destID] = matchIdx
+			res.Updated++
+			continue
+		}
+
+		// New host: preserve ID if free, else allocate a fresh ID and remap refs.
+		destID := h.ID
+		if destID == "" {
+			destID = GenerateID()
+		} else if _, taken := idIdx[destID]; taken {
+			destID = GenerateID()
+		}
+		destCredRef := "sshm:" + destID
+		if origID != "" {
+			res.HostIDs[origID] = destID
+			res.RefRemap["sshm:key:"+origID] = "sshm:key:" + destID
+		}
+		if origCredRef != "" {
+			res.RefRemap[origCredRef] = destCredRef
+		}
+		if origID != "" && origCredRef == "" {
+			res.RefRemap["sshm:"+origID] = destCredRef
+		}
+
+		h.ID = destID
+		h.CredentialRef = destCredRef
+		if h.Auth == "" {
+			if h.IdentityFile != "" {
+				h.Auth = "key"
+			} else {
+				h.Auth = "password"
+			}
+		}
+		if h.SavePassword == nil {
+			h.SavePassword = BoolPtr(m.Config.General.SavePasswordByDefault)
+		}
+		idx := len(newHosts)
+		newHosts = append(newHosts, h)
+		idIdx[destID] = idx
+		aliasIdx[aliasKey] = idx
+		res.Inserted++
+	}
+
+	if dryRun {
+		return res, nil
+	}
+
+	m.HostsFile = HostsFile{
+		Groups: newGroups,
+		Hosts:  newHosts,
+	}
+	return res, m.saveHostsLocked()
 }
