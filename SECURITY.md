@@ -27,7 +27,7 @@
 
 1. **Check SHA-256 Checksum:**
    ```powershell
-   Get-FileHash .\sshm-setup-1.0.0-amd64.exe -Algorithm SHA256
+   Get-FileHash .\sshm-setup-1.1.0-amd64.exe -Algorithm SHA256
    ```
    Compare the output against `SHA256SUMS.txt` attached to the official GitHub Release.
 2. **Check Embedded Publisher Metadata & Authenticode Signature:**
@@ -37,7 +37,7 @@
    ```
 3. **GitHub Artifact Attestation Verification:**
    ```powershell
-   gh attestation verify sshm-setup-1.0.0-amd64.exe --owner oktaaa17
+   gh attestation verify sshm-setup-1.1.0-amd64.exe --owner oktaaa17
    ```
 
 If you are maintaining releases for Oktanetflow and want zero SmartScreen warnings for first-time downloaders, follow [docs/WINDOWS_PUBLISHER_GUIDE.md](docs/WINDOWS_PUBLISHER_GUIDE.md).

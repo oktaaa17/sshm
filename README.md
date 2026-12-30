@@ -56,21 +56,21 @@ Browse all 6 high-DPI mockups (`minimal-dark`, `minimal-light`, `mono`, Add Host
 ## Installation (Windows)
 
 ### Option 1: Per-User Windows EXE Installer (Recommended)
-1. Download `sshm-setup-1.0.0-amd64.exe` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/oktaaa17/sshm/releases).
+1. Download `sshm-setup-1.1.0-amd64.exe` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/oktaaa17/sshm/releases).
 2. Verify checksum in PowerShell:
    ```powershell
-   Get-FileHash .\sshm-setup-1.0.0-amd64.exe -Algorithm SHA256
+   Get-FileHash .\sshm-setup-1.1.0-amd64.exe -Algorithm SHA256
    ```
 3. Run the installer — installs per-user into `%LOCALAPPDATA%\Programs\Oktanetflow\sshm` (no UAC admin prompt needed), adds `sshm` to your User `PATH`, and registers a clean uninstaller.
 
 ### Option 2: Standalone Portable Binary
-Download `sshm-1.0.0-windows-amd64.exe` (or `arm64`), rename to `sshm.exe`, and place in any folder on your `PATH`.
+Download `sshm-1.1.0-windows-amd64.exe` (or `arm64`), rename to `sshm.exe`, and place in any folder on your `PATH`.
 
 ### Option 3: Build from Source
 ```powershell
 git clone https://github.com/oktaaa17/sshm.git
 cd sshm
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version 1.0.0
+powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version 1.1.0
 ```
 
 ---
@@ -133,7 +133,7 @@ sshm completion powershell | Out-String | Invoke-Expression
 | [docs/decisions/README.md](docs/decisions/README.md) | **Architecture Decision Records (ADRs)** — `ADR-001` through `ADR-007` explaining *why* |
 | [docs/WINDOWS_PUBLISHER_GUIDE.md](docs/WINDOWS_PUBLISHER_GUIDE.md) | **Windows Publisher & SmartScreen Guide** — Authenticode, Trusted Signing & WDSI |
 | [SECURITY.md](SECURITY.md) | **Security Policy** — Threat model, verification & responsible disclosure |
-| [SPEC.md](SPEC.md) & [docs/SPEC_DOCUMENTATION.md](docs/SPEC_DOCUMENTATION.md) | **Living Specifications** — Product & documentation specs |
+| [SPEC.md](SPEC.md), [SPEC-1.5.md](SPEC-1.5.md) & [docs/SPEC_DOCUMENTATION.md](docs/SPEC_DOCUMENTATION.md) | **Living Specifications** — Baseline, `v1.1.0`/`v1.5.0` & documentation specs |
 | [CLAUDE.md](CLAUDE.md) & [CONTRIBUTING.md](CONTRIBUTING.md) | **Contributor & Agent Guide** — Build commands, invariants & PR workflow |
 | [CHANGELOG.md](CHANGELOG.md) | **Changelog** — Version history |
 

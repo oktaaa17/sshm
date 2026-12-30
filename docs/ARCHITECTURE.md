@@ -30,13 +30,13 @@ flowchart TD
 | Package | Responsibility | Key ADR |
 | :--- | :--- | :--- |
 | `cmd/sshm` | Binary entry point, `go:generate` Win32 PE resource embedding (`versioninfo.json`, `sshm.exe.manifest`, `assets/sshm.ico`). | [ADR-003](decisions/ADR-003-windows-first-vt100-ntfs-acl-and-pe-packaging.md) |
-| `internal/cli` | Cobra subcommands (`connect`, `ls`, `add`, `edit`, `rm`, `group`, `exec`, `cp`, `import`, `export`, `hostkey`, `config`), IPv4/IPv6 ad-hoc target parser, PowerShell completion. | [ADR-001](decisions/ADR-001-pure-go-ssh-engine.md) |
-| `internal/tui` | Bubble Tea Elm-architecture TUI (`model.go`, `inspector.go`, `forwards.go`, `styles.go`): collapsible groups, fuzzy search, split-pane inspector, async TCP latency probes, port-forward manager, theme switcher, and Oktanetflow watermark. | [ADR-004](decisions/ADR-004-bubble-tea-split-pane-tui-and-async-probing.md) |
-| `internal/config` | Thread-safe TOML config/host manager, group-default inheritance, unique-temp atomic persistence, and Windows NTFS owner-only DACL hardening (`acl_windows.go`). | [ADR-005](decisions/ADR-005-toml-config-group-inheritance-and-atomic-writes.md) |
-| `internal/credstore` | Pluggable `Store` interface with 3 backends: Windows Credential Manager (`advapi32.dll`), Windows DPAPI (`crypt32.dll`), and portable `Argon2id` + `AES-256-GCM` vault. | [ADR-002](decisions/ADR-002-save-password-by-default-and-credstore.md) |
-| `internal/sshclient` | Pure-Go `golang.org/x/crypto/ssh` client, `ProxyJump` cycle-checked chaining, OpenSSH `known_hosts` TOFU/mismatch protection, keep-alive, SFTP copy, RFC 1928 SOCKS5 + `-L/-R` tunneling, and bounded TCP prober (`probe.go`). | [ADR-001](decisions/ADR-001-pure-go-ssh-engine.md) |
-| `internal/termwin` | Native Win32 Console VT100 processing (`ENABLE_VIRTUAL_TERMINAL_PROCESSING` / `ENABLE_VIRTUAL_TERMINAL_INPUT`), raw mode restoration, and 150ms resize polling. | [ADR-003](decisions/ADR-003-windows-first-vt100-ntfs-acl-and-pe-packaging.md) |
-| `internal/importer` | OpenSSH `~/.ssh/config` parser, Windows PuTTY Registry (`HKCU\Software\SimonTatham\PuTTY\Sessions`) importer, and encrypted `.sshm.enc` export/import. | [ADR-005](decisions/ADR-005-toml-config-group-inheritance-and-atomic-writes.md) |
+| `internal/cli` | Modular Cobra subcommands (`root.go`, `cmd_hosts.go`, `cmd_ops.go`, `cmd_identity.go`, `cmd_interop.go`): `connect`, `ls`, `add`, `edit`, `rm`, `group`, `exec`, `cp`, `identity`, `trust`, `import`, `export`, `hostkey`, `config`, IPv4/IPv6 targets, PowerShell completion. | [ADR-001](decisions/ADR-001-pure-go-ssh-engine.md), [ADR-007](decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md) |
+| `internal/tui` | Bubble Tea Elm-architecture TUI (`model.go`, `inspector.go`, `forwards.go`, `input.go`, `styles.go`): collapsible groups, fuzzy search, split-pane inspector, cursor-aware form input, async TCP latency probes, port-forward manager, theme switcher, and Oktanetflow watermark. | [ADR-004](decisions/ADR-004-bubble-tea-split-pane-tui-and-async-probing.md) |
+| `internal/config` | Thread-safe TOML config/host manager, group-default inheritance, O(N) `UpsertHostsBatch` with `RefRemap`, unique-temp atomic persistence, and Windows NTFS owner-only DACL hardening (`acl_windows.go`, `RestrictPathToCurrentUser`). | [ADR-005](decisions/ADR-005-toml-config-group-inheritance-and-atomic-writes.md) |
+| `internal/credstore` | Pluggable `Store` (`Close()`, `BatchGetter`/`BatchSetter`) with 3 backends (WinCred, DPAPI, Argon2id+AES-256-GCM Vault) plus pure-Go Ed25519/X25519 `identity.go` & `SSHM2` signed/encrypted multi-recipient `envelope.go`. | [ADR-002](decisions/ADR-002-save-password-by-default-and-credstore.md), [ADR-007](decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md) |
+| `internal/sshclient` | Pure-Go `golang.org/x/crypto/ssh` client, MFA-safe `keyboard-interactive`, `ProxyJump` cycle-checked chaining, OpenSSH `known_hosts` TOFU/merge/hashed removal, keep-alive, context-aware SFTP copy, RFC 1928 SOCKS5 + `-L/-R` tunneling, and bounded TCP prober (`probe.go`). | [ADR-001](decisions/ADR-001-pure-go-ssh-engine.md) |
+| `internal/termwin` | Native Win32 Console VT100 processing (`ENABLE_VIRTUAL_TERMINAL_PROCESSING` / `ENABLE_VIRTUAL_TERMINAL_INPUT`), OSC 0 terminal titles, raw mode restoration, and 150ms resize polling. | [ADR-003](decisions/ADR-003-windows-first-vt100-ntfs-acl-and-pe-packaging.md) |
+| `internal/importer` | Recursive OpenSSH `~/.ssh/config` parser, Windows PuTTY Registry (`HKCU\Software\SimonTatham\PuTTY\Sessions`) importer, `SSHM2` bundle export/import + `replay.go` guard, and legacy `SSHM1` `.sshm.enc` backup support. | [ADR-005](decisions/ADR-005-toml-config-group-inheritance-and-atomic-writes.md), [ADR-007](decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md) |
 
 ---
 
@@ -57,6 +57,7 @@ Read the full rationale and rejected alternatives behind every core technical ch
 - [ADR-004: Bubble Tea Split-Pane Agile TUI & Bounded Async TCP Probing](decisions/ADR-004-bubble-tea-split-pane-tui-and-async-probing.md)
 - [ADR-005: TOML Configuration, Group Default Inheritance & Mutex-Safe Atomic Persistence](decisions/ADR-005-toml-config-group-inheritance-and-atomic-writes.md)
 - [ADR-006: Independent Codebase & Per-User Windows Inno Setup Distribution](decisions/ADR-006-independent-codebase-and-distribution.md)
+- [ADR-007: Passbolt-Style `SSHM2` Asymmetric Credential Bundles & Anti-MITM Pinning](decisions/ADR-007-sshm2-passbolt-style-envelope-and-anti-mitm.md)
 
 ---
 
